@@ -127,8 +127,11 @@ enum xm_property_id {
 	XM_POWER_SUPPLY_PROP_RAW_SOC,
 	XM_POWER_SUPPLY_PROP_SMART_BATT,
 	XM_POWER_SUPPLY_PROP_SMART_CHG,
+	XM_PROP_NIGHT_CHARGING,
 	XM_PROP_BATTERY_TYPE,
 	XM_PROP_CHG_DEBUG,
+	XM_PROP_BLANK_STATUS,
+	XM_PROP_SCREEN_CCTOG,
 	XM_PROP_MAX,
 };
 
@@ -3083,6 +3086,86 @@ static ssize_t battery_type_show(const struct class *c,
 }
 static CLASS_ATTR_RO(battery_type);
 
+static ssize_t screen_cctog_store(const struct class *c,
+				  const struct class_attribute *attr,
+				  const char *buf, size_t count)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+	int rc;
+	bool val;
+
+	if (kstrtobool(buf, &val))
+		return -EINVAL;
+
+	pr_err("set screen CCtoggle status to %d\n", val);
+
+	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
+			       XM_PROP_SCREEN_CCTOG, val);
+	if (rc < 0)
+		return rc;
+
+	return count;
+}
+
+static ssize_t screen_cctog_show(const struct class *c,
+				  const struct class_attribute *attr,
+				  char *buf)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_SCREEN_CCTOG);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%u\n",
+			 pst->prop[XM_PROP_SCREEN_CCTOG]);
+}
+static CLASS_ATTR_RW(screen_cctog);
+
+static ssize_t blank_status_store(const struct class *c,
+				  const struct class_attribute *attr,
+				  const char *buf, size_t count)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+	int rc;
+	bool val;
+
+	if (kstrtobool(buf, &val))
+		return -EINVAL;
+
+	pr_err("set blank state %d\n", val);
+
+	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
+			       XM_PROP_BLANK_STATUS, val);
+	if (rc < 0)
+		return rc;
+
+	return count;
+}
+
+static ssize_t blank_status_show(const struct class *c,
+				  const struct class_attribute *attr,
+				  char *buf)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_BLANK_STATUS);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%u\n",
+			 pst->prop[XM_PROP_BLANK_STATUS]);
+}
+static CLASS_ATTR_RW(blank_status);
+
 static struct attribute *battery_class_attrs[] = {
 	&class_attr_soh.attr,
 	&class_attr_resistance.attr,
@@ -3122,6 +3205,8 @@ static struct attribute *battery_class_attrs[] = {
 	&class_attr_smart_batt.attr,
 	&class_attr_smart_chg.attr,
   	&class_attr_battery_type.attr,
+	&class_attr_blank_status.attr,
+	&class_attr_screen_cctog.attr,
 	NULL,
 };
 ATTRIBUTE_GROUPS(battery_class);
@@ -3281,6 +3366,7 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 			struct panel_event_notification *notification, void *data)
 {
 	struct battery_chg_dev *bcdev = data;
+	int rc;
 
 	if (!notification) {
 		pr_debug("Invalid panel notification\n");
@@ -3301,6 +3387,12 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 		break;
 	}
 #endif
+
+	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
+			       XM_PROP_BLANK_STATUS,
+			       notification->notif_type == DRM_PANEL_EVENT_BLANK ? 1 : 0);
+	if (rc < 0)
+		pr_err("%s blank state notify fail\n", __func__);
 }
 
 static int battery_chg_register_panel_notifier(struct battery_chg_dev *bcdev)
