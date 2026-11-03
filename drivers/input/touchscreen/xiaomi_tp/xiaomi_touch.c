@@ -298,7 +298,7 @@ static int xiaomi_touch_probe(struct platform_device *pdev)
     }
 
     if (!xiaomi_touch_dev.class)
-        xiaomi_touch_dev.class = class_create(THIS_MODULE, "touch");
+        xiaomi_touch_dev.class = class_create("touch");
 
     if (!xiaomi_touch_dev.class) {
         pr_err("%s create device class err\n", __func__);
