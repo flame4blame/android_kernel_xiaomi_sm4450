@@ -12,11 +12,14 @@
 #include <linux/ktime.h>
 #include <linux/log2.h>
 #include <linux/module.h>
+#include <linux/nmi.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/platform_device.h>
 #include <linux/reboot.h>
 #include <linux/regmap.h>
+#include <linux/sched/debug.h>
+#include <linux/sched/signal.h>
 
 #define PON_REV2			0x01
 
@@ -54,7 +57,15 @@
 #define  PON_DBC_SHIFT_GEN1		6
 #define  PON_DBC_SHIFT_GEN2		14
 
+/* Bark IRQs fire on a long press, before the PMIC S2 reset */
+enum pm8941_bark {
+	PON_BARK_NONE,
+	PON_BARK_KPDPWR,	/* power key held */
+	PON_BARK_RESIN,		/* power + volume down held */
+};
+
 struct pm8941_data {
+	enum pm8941_bark bark;
 	unsigned int	pull_up_bit;
 	unsigned int	status_bit;
 	bool		supports_ps_hold_poff_config;
@@ -145,11 +156,78 @@ static int pm8941_reboot_notify(struct notifier_block *nb,
 	return NOTIFY_DONE;
 }
 
+/*
+ * The display driver registers this to drop the LCD bias before the PMIC
+ * resets the SoC on a long power key press.
+ */
+#define PMIC_PWRKEY_CLOSE_BRIGHTNESS	1
+typedef int (*mi_display_pwrkey_callback)(int);
+static mi_display_pwrkey_callback mi_display_pwrkey_cb;
+
+void mi_display_pwrkey_callback_set(mi_display_pwrkey_callback cb)
+{
+	WRITE_ONCE(mi_display_pwrkey_cb, cb);
+}
+EXPORT_SYMBOL(mi_display_pwrkey_callback_set);
+
+static void pm8941_pwrkey_show_tasks(unsigned int state)
+{
+	struct task_struct *g, *p;
+
+	rcu_read_lock();
+	for_each_process_thread(g, p) {
+		touch_nmi_watchdog();
+		if (READ_ONCE(p->__state) == state)
+			sched_show_task(p);
+	}
+	rcu_read_unlock();
+}
+
+static irqreturn_t pm8941_pwrkey_bark_irq(struct pm8941_pwrkey *pwrkey)
+{
+	mi_display_pwrkey_callback cb;
+	int saved_loglevel;
+	unsigned int sts;
+
+	if (regmap_read(pwrkey->regmap, pwrkey->baseaddr + PON_RT_STS, &sts))
+		return IRQ_HANDLED;
+
+	if (!(sts & pwrkey->data->status_bit))
+		return IRQ_HANDLED;
+
+	switch (pwrkey->data->bark) {
+	case PON_BARK_KPDPWR:
+		dev_err(pwrkey->dev, "pwrkey bark, PMIC reset imminent\n");
+		cb = READ_ONCE(mi_display_pwrkey_cb);
+		if (cb)
+			cb(PMIC_PWRKEY_CLOSE_BRIGHTNESS);
+		break;
+	case PON_BARK_RESIN:
+		/* Dump blocked and running tasks so a hang can be diagnosed */
+		dev_err(pwrkey->dev, "pwrkey resin bark, dumping D/R tasks\n");
+		saved_loglevel = console_loglevel;
+		console_verbose();
+		pr_err("------ D/R state tasks before long combo key reset ------\n");
+		pm8941_pwrkey_show_tasks(TASK_UNINTERRUPTIBLE);
+		pm8941_pwrkey_show_tasks(TASK_RUNNING);
+		pr_err("------ end of D/R state tasks ------\n");
+		console_loglevel = saved_loglevel;
+		break;
+	default:
+		break;
+	}
+
+	return IRQ_HANDLED;
+}
+
 static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 {
 	struct pm8941_pwrkey *pwrkey = _data;
 	unsigned int sts;
 	int err;
+
+	if (pwrkey->data->bark != PON_BARK_NONE)
+		return pm8941_pwrkey_bark_irq(pwrkey);
 
 	if (pwrkey->sw_debounce_time_us) {
 		if (ktime_before(ktime_get(), pwrkey->sw_debounce_end_time)) {
@@ -460,11 +538,35 @@ static const struct pm8941_data pon_gen3_resin_data = {
 	.has_pon_pbs = true,
 };
 
+static const struct pm8941_data pon_gen3_pwrkey_bark_data = {
+	.bark = PON_BARK_KPDPWR,
+	.status_bit = PON_GEN3_KPDPWR_N_SET,
+	.name = "pmic_pwrkey_bark",
+	.phys = "pmic_pwrkey_bark/input0",
+	.supports_ps_hold_poff_config = false,
+	.supports_debounce_config = false,
+	.has_pon_pbs = true,
+};
+
+static const struct pm8941_data pon_gen3_pwrkey_resin_bark_data = {
+	.bark = PON_BARK_RESIN,
+	.status_bit = PON_GEN3_KPDPWR_N_SET,
+	.name = "pmic_pwrkey_resin_bark",
+	.phys = "pmic_pwrkey_resin_bark/input0",
+	.supports_ps_hold_poff_config = false,
+	.supports_debounce_config = false,
+	.has_pon_pbs = true,
+};
+
 static const struct of_device_id pm8941_pwr_key_id_table[] = {
 	{ .compatible = "qcom,pm8941-pwrkey", .data = &pwrkey_data },
 	{ .compatible = "qcom,pm8941-resin", .data = &resin_data },
 	{ .compatible = "qcom,pmk8350-pwrkey", .data = &pon_gen3_pwrkey_data },
 	{ .compatible = "qcom,pmk8350-resin", .data = &pon_gen3_resin_data },
+	{ .compatible = "qcom,pmk8350-pwrkey-bark",
+	  .data = &pon_gen3_pwrkey_bark_data },
+	{ .compatible = "qcom,pmk8350-pwrkey-resin-bark",
+	  .data = &pon_gen3_pwrkey_resin_bark_data },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, pm8941_pwr_key_id_table);
