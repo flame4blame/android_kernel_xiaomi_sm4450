@@ -952,6 +952,7 @@ static int gf_remove(struct platform_device *pdev)
 
 static struct of_device_id gx_match_table[] = {
 	{.compatible = GF_SPIDEV_NAME},
+	{.compatible = "xiaomi,goodixfingerprint"},
 	{},
 };
 

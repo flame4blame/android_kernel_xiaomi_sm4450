@@ -67,6 +67,16 @@ static const char * const pctl_names[] = {
 	"fpc1020_irq_active",
 };
 
+/*
+ * Newer Xiaomi device trees share one set of state names between vendors.
+ * Same order as pctl_names.
+ */
+static const char * const xiaomi_pctl_names[] = {
+	"xiaomifp_reset_outputlow",
+	"xiaomifp_reset_outputhigh",
+	"xiaomifp_irq_active",
+};
+
 struct vreg_config {
 	char *name;
 	unsigned long vmin;
@@ -736,6 +746,10 @@ static int fpc1020_probe(struct platform_device *pdev)
 		const char *n = pctl_names[i];
 		struct pinctrl_state *state =
 			pinctrl_lookup_state(fpc1020->fingerprint_pinctrl, n);
+
+		if (IS_ERR(state))
+			state = pinctrl_lookup_state(fpc1020->fingerprint_pinctrl,
+					xiaomi_pctl_names[i]);
 		if (IS_ERR(state)) {
 			dev_err(dev, "cannot find '%s'\n", n);
 			rc = -EINVAL;
@@ -836,6 +850,7 @@ static int fpc1020_remove(struct platform_device *pdev)
 
 static struct of_device_id fpc1020_of_match[] = {
 	{ .compatible = "fpc,fpc1020", },
+	{ .compatible = "xiaomi,fpcfingerprint", },
 	{}
 };
 MODULE_DEVICE_TABLE(of, fpc1020_of_match);

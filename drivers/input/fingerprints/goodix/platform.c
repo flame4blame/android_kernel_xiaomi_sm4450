@@ -27,6 +27,18 @@
 #define FAIL (-1)
 int power_enable = 0;
 
+/* Newer Xiaomi device trees share one set of state names between vendors */
+static struct pinctrl_state *gf_lookup_state(struct pinctrl *p,
+		const char *name, const char *xiaomi_name)
+{
+	struct pinctrl_state *state = pinctrl_lookup_state(p, name);
+
+	if (IS_ERR(state))
+		state = pinctrl_lookup_state(p, xiaomi_name);
+
+	return state;
+}
+
 static int gf_pinctrl_init(struct gf_dev *gf_dev)
 {
 	int ret;
@@ -57,7 +69,8 @@ static int gf_pinctrl_init(struct gf_dev *gf_dev)
 	}
 	pr_info("%s get gf_pwr_low pinctrl success\n", __func__);*/
 
-	gf_dev->gf_reset_high = pinctrl_lookup_state(gf_dev->pinctrl_gpios,"goodix_reset_outputhigh");
+	gf_dev->gf_reset_high = gf_lookup_state(gf_dev->pinctrl_gpios,
+			"goodix_reset_outputhigh", "xiaomifp_reset_outputhigh");
 	if (IS_ERR(gf_dev->gf_reset_high)) {
 		ret = PTR_ERR(gf_dev->gf_reset_high);
 		pr_err("%s can't find fingerprint pinctrl gf_reset_high\n",__func__);
@@ -65,7 +78,8 @@ static int gf_pinctrl_init(struct gf_dev *gf_dev)
 	}
 	pr_info("%s get gf_reset_high pinctrl success\n", __func__);
 
-	gf_dev->gf_reset_low = pinctrl_lookup_state(gf_dev->pinctrl_gpios,"goodix_reset_outputlow");
+	gf_dev->gf_reset_low = gf_lookup_state(gf_dev->pinctrl_gpios,
+			"goodix_reset_outputlow", "xiaomifp_reset_outputlow");
 	if (IS_ERR(gf_dev->gf_reset_low)) {
 		ret = PTR_ERR(gf_dev->gf_reset_low);
 		pr_err("%s can't find fingerprint pinctrl gf_reset_low\n",__func__);
