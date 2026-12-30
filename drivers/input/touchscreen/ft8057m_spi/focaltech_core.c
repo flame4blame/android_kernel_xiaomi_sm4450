@@ -52,10 +52,6 @@
 #endif
 #include "focaltech_core.h"
 
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-#include "../xiaomi_tp/xiaomi_touch.h"
-#endif
-
 #if defined(CONFIG_DRM)
 static struct drm_panel *active_panel;
 static void fts_ts_panel_notifier_callback(enum panel_event_notifier_tag tag,
@@ -79,9 +75,6 @@ extern int current_usb_online;
 /*****************************************************************************
  * Global variable or extern global variabls/functions
  *****************************************************************************/
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-static int fts_read_palm_data(void);
-#endif
 struct fts_ts_data *fts_data;
 static int tp_proximity_event = 0;
 static struct fts_proximity_st fts_proximity_data;
@@ -1387,74 +1380,8 @@ static int fts_irq_read_report(struct fts_ts_data *ts_data)
         FTS_INFO("unknown touch event(%d)", touch_etype);
         break;
     }
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-    if (ts_data->palm_sensor_switch)
-        fts_read_palm_data();
-#endif
     return ret;
 }
-
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-static struct xiaomi_touch_interface xiaomi_touch_interfaces;
-int fts_read_palm_data(void)
-{
-    int ret = 0;
-    u8 reg_value;
-
-    if (fts_data == NULL)
-        return -EINVAL;
-
-    ret = fts_read_reg(FTS_PALM_DATA, &reg_value);
-    if (ret < 0) {
-        FTS_ERROR("read palm data error\n");
-        return -EINVAL;
-    }
-    if (reg_value == 0x01)
-        update_palm_sensor_value(1);
-    else if (reg_value == 0x00)
-        update_palm_sensor_value(0);
-    if (reg_value == 0x00 || reg_value == 0x01)
-        FTS_DEBUG("update palm data:0x%02X", reg_value);
-    return 0;
-}
-int fts_palm_sensor_cmd(int on)
-{
-    int ret;
-
-    if (on) {
-        ret = fts_write_reg(0x9A, 0x01);
-    } else {
-        ret = fts_write_reg(0x9A, 0x00);
-    }
-
-    if (ret < 0) {
-        FTS_INFO("%s: write anti mis-touch cmd on...ERROR %08X !\n", __func__, ret);
-        return -EINVAL;
-    }
-    FTS_INFO("%s %d\n", __func__, on);
-
-    return 0;
-}
-
-int fts_palm_sensor_write(int value)
-{
-    int ret = 0;
-
-    if (value == 3) {
-        FTS_INFO("%s %d succeed\n", __func__, value);
-        update_palm_sensor_value(3);
-        return 0;
-    } else {
-        value = !!value;
-        fts_data->palm_sensor_switch = value;
-        ret = fts_palm_sensor_cmd(value);
-        if (!ret) {
-            FTS_INFO("%s %d succeed\n", __func__, value);
-        }
-    }
-    return ret;
-}
-#endif
 
 static irqreturn_t fts_irq_handler(int irq, void *data)
 {
@@ -2168,15 +2095,6 @@ static int fts_ts_suspend(struct device *dev)
     }
 #endif
 
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-    if (fts_data->palm_sensor_switch) {
-        FTS_INFO("%s: palm sensor on status, switch to off\n", __func__);
-        update_palm_sensor_value(0);
-        fts_palm_sensor_cmd(0);
-        fts_data->palm_sensor_switch = false;
-    }
-#endif
-
     if (ts_data->gesture_support) {
         FTS_INFO("fts_ts_suspend fts_gesture_suspend\n");
         fts_gesture_suspend(ts_data);
@@ -2275,13 +2193,6 @@ static int fts_ts_resume(struct device *dev)
     } else {
         fts_irq_enable();
     }
-
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-    if (fts_data->palm_sensor_switch) {
-        FTS_INFO("%s: palm sensor off status, switch to on\n", __func__);
-        fts_palm_sensor_cmd(ts_data->palm_sensor_switch);
-    }
-#endif
 
 #if LCT_TP_WORK_EN
     if (get_lct_tp_work_status())
@@ -2682,12 +2593,6 @@ int fts_ts_probe_entry(struct fts_ts_data *ts_data)
         FTS_ERROR("allocate memory for platform_data fail");
         return -ENOMEM;
     }
-
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-    memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
-    xiaomi_touch_interfaces.palm_sensor_write = fts_palm_sensor_write;
-    xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
-#endif
 
 #if FTS_PSENSOR_ENABLE
     ret = fts_proximity_init();

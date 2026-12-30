@@ -148,10 +148,6 @@
 #define FTS_MAX_TOUCH_BUF                   4096
 #define FTS_MAX_BUS_BUF                     4096
 
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-#define FTS_PALM_DATA                       0x9B
-#endif
-
 #define FTS_MAX_CUSTOMER_INFO               32
 #define FTS_FOD_BUF_LEN                     9
 
@@ -293,10 +289,6 @@ struct fts_ts_data {
     bool fod_mode;
     bool proximity_mode;
     bool fhp_mode;
-
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-    bool palm_sensor_switch;
-#endif
 
     bool fwdbg_support;
     bool gesture_support;   /* gesture enable or disable, default: disable */

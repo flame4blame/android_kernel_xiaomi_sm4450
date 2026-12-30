@@ -209,7 +209,6 @@ struct nvt_ts_data {
     struct workqueue_struct *event_wq;
     struct work_struct resume_work;
     struct work_struct online_work;
-    bool palm_sensor_switch;
     bool pen_support;
     bool is_cascade;
     uint8_t x_gang_num;

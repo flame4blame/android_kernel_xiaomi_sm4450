@@ -364,7 +364,6 @@
 #define LCT_TP_WORK_EN                          1
 #define LCT_TP_GRIP_AREA_EN                     1
 #define LCT_TP_GESTURE_EN                       1
-#define CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE  1
 #define TP_INFO_TP_LOCKDOWN                     1
 #define LCT_TP_USB_PLUGIN                       1
 

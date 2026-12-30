@@ -43,8 +43,6 @@
 #include "mtk_disp_notify.h"
 #endif
 
-#include "../xiaomi_tp/xiaomi_touch.h"
-
 #if NVT_TOUCH_ESD_PROTECT
 #include <linux/jiffies.h>
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
@@ -1631,10 +1629,8 @@ int32_t nvt_check_palm(uint8_t input_id, uint8_t *data)
         ret = palm_state;
         if (palm_state == PACKET_PALM_ON) {
             NVT_LOG("get packet palm on event.\n");
-            update_palm_sensor_value(1);
         } else if (palm_state == PACKET_PALM_OFF) {
             NVT_LOG("get packet palm off event.\n");
-            update_palm_sensor_value(0);
         } else {
             // should never go here
             NVT_ERR("invalid palm state %d!\n", palm_state);
@@ -2122,47 +2118,6 @@ static int32_t nvt_ts_check_chip_ver_trim_loop(void) {
     return ret;
 }
 
-static struct xiaomi_touch_interface xiaomi_touch_interfaces;
-extern int32_t nvt_set_pocket_palm_switch(uint8_t pocket_palm_switch);
-
-int nvt_palm_sensor_cmd(int on)
-{
-    int ret;
-
-    if (on) {
-        ret = nvt_set_pocket_palm_switch(1);
-    } else {
-        ret = nvt_set_pocket_palm_switch(0);
-    }
-
-    if (ret < 0) {
-        NVT_LOG("%s: write anti mis-touch cmd on...ERROR %08X !\n", __func__, ret);
-        return -EINVAL;
-    }
-    NVT_LOG("%s %d\n", __func__, on);
-
-    return 0;
-}
-
-int nvt_palm_sensor_write(int value)
-{
-    int ret = 0;
-
-    ts->palm_sensor_switch = value;
-
-    if (!bTouchIsAwake) {
-        NVT_LOG("bTouchIsAwake=%d\n", bTouchIsAwake);
-        return 0;
-    }
-    mutex_lock(&ts->lock);
-    ret = nvt_palm_sensor_cmd(value);
-    mutex_unlock(&ts->lock);
-    if (!ret) {
-        NVT_LOG("%s %d succeed\n", __func__, value);
-    }
-
-    return ret;
-}
 #if IS_ENABLED(NVT_DRM_PANEL_NOTIFY) || IS_ENABLED(NVT_QCOM_PANEL_EVENT_NOTIFY)
 static int nvt_ts_check_dt(struct device_node *np)
 {
@@ -2362,9 +2317,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
         ret = -ENOMEM;
         goto err_malloc_rbuf;
     }
-    memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
-    xiaomi_touch_interfaces.palm_sensor_write = nvt_palm_sensor_write;
-    xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
 
 #if NVT_PM_WAIT_BUS_RESUME_COMPLETE
     ts->dev_pm_suspend = false;
@@ -3130,13 +3082,6 @@ if (!ts->is_gesture_mode) {
 
     mutex_lock(&ts->lock);
 
-    update_palm_sensor_value(0);
-    if (ts->palm_sensor_switch) {
-        NVT_LOG("palm sensor ON, switch to OFF\n");
-        nvt_palm_sensor_cmd(0);
-        ts->palm_sensor_switch = false;
-    }
-
     NVT_LOG("start\n");
 
     bTouchIsAwake = 0;
@@ -3258,12 +3203,6 @@ static int32_t nvt_ts_resume(struct device *dev)
 
     bTouchIsAwake = 1;
 
-    if (ts->palm_sensor_switch) {
-        NVT_LOG("palm sensor OFF, switch to ON\n");
-        update_palm_sensor_value(0);
-        nvt_palm_sensor_cmd(1);
-        ts->palm_sensor_switch = false;
-    }
 #if WAKEUP_GESTURE
     if (ts->delay_gesture) {
         lct_nvt_tp_gesture_callback(!ts->is_gesture_mode);
