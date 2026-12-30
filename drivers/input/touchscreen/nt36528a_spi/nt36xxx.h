@@ -58,6 +58,7 @@
 #include "../lct_tp/lct_tp_proximity_switch.h"
 #include "../lct_tp/lct_tp_proximity_data.h"
 #include "../lct_tp/lct_tp_grip_area.h"
+#include "../xiaomi/xiaomi_touch.h"
 
 
 #define NVT_DEBUG 1
@@ -232,7 +233,9 @@ struct nvt_ts_data {
 #endif
 #if WAKEUP_GESTURE
     bool delay_gesture;
+    bool delay_gesture_value;
     bool is_gesture_mode;
+    struct xiaomi_touch_interface xiaomi_touch;
 #ifdef CONFIG_PM
     struct completion dev_pm_suspend_completion;
 #endif

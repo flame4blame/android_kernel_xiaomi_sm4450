@@ -110,6 +110,8 @@ static int nvt_mtk_drm_notifier_callback(struct notifier_block *nb,
 #if WAKEUP_GESTURE
 extern void set_gesture_lcd_reset_gpio_keep_high_c(bool en);
 static int lct_nvt_tp_gesture_callback(bool flag);
+static int nvt_set_mode_value(void *private, enum touch_mode mode, int value);
+static int nvt_get_mode_value(void *private, enum touch_mode mode);
 #endif
 
 uint32_t ENG_RST_ADDR  = 0x7FFF80;
@@ -1271,6 +1273,7 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
         case GESTURE_DOUBLE_CLICK:
             NVT_LOG("Gesture : Double Click.\n");
             keycode = gesture_key_array[3];
+            notify_oneshot_sensor(ONESHOT_SENSOR_DOUBLE_TAP, 1);
             break;
         case GESTURE_WORD_Z:
             NVT_LOG("Gesture : Word-Z.\n");
@@ -2706,6 +2709,15 @@ static int32_t nvt_ts_probe(struct spi_device *client)
     ts->sensor_tp_probe_status = true;
     nvt_irq_enable(true);
 
+#if WAKEUP_GESTURE
+    /* Only one client is allowed, so leave it free if the probe fails */
+    ts->xiaomi_touch.set_mode_value = nvt_set_mode_value;
+    ts->xiaomi_touch.get_mode_value = nvt_get_mode_value;
+    ts->xiaomi_touch.private = ts;
+    if (register_xiaomi_touch_client(TOUCH_ID_PRIMARY, &ts->xiaomi_touch))
+        NVT_ERR("register xiaomi touch client failed\n");
+#endif
+
     return 0;
 err_register_suspend_resume_failed:
 #if IS_ENABLED(NVT_DRM_PANEL_NOTIFY)
@@ -2841,6 +2853,10 @@ static void nvt_ts_remove(struct spi_device *client)
 {
     NVT_LOG("Removing driver...\n");
 
+#if WAKEUP_GESTURE
+    unregister_xiaomi_touch_client(TOUCH_ID_PRIMARY);
+#endif
+
     if (ts->event_wq) {
         destroy_workqueue(ts->event_wq);
         ts->event_wq = NULL;
@@ -2957,6 +2973,10 @@ nvt_ts_esd_resume_probe = false;
 static void nvt_ts_shutdown(struct spi_device *client)
 {
     NVT_LOG("Shutdown driver...\n");
+
+#if WAKEUP_GESTURE
+    unregister_xiaomi_touch_client(TOUCH_ID_PRIMARY);
+#endif
 
     nvt_irq_enable(false);
 
@@ -3205,7 +3225,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 #if WAKEUP_GESTURE
     if (ts->delay_gesture) {
-        lct_nvt_tp_gesture_callback(!ts->is_gesture_mode);
+        lct_nvt_tp_gesture_callback(ts->delay_gesture_value);
         ts->delay_gesture = false;
     }
 #endif
@@ -3235,6 +3255,7 @@ mutex_unlock(&ts->lock);
 int lct_nvt_tp_gesture_callback(bool flag)
 {
     if (!bTouchIsAwake) {
+        ts->delay_gesture_value = flag;
         ts->delay_gesture = true;
         NVT_LOG("The gesture mode will be %s the next time you wakes up.\n", flag?"enabled":"disbaled");
         return 0;
@@ -3249,6 +3270,28 @@ int lct_nvt_tp_gesture_callback(bool flag)
         NVT_LOG("disable gesture mode\n");
     }
     return 0;
+}
+
+static int nvt_set_mode_value(void *private, enum touch_mode mode, int value)
+{
+    switch (mode) {
+    case TOUCH_MODE_DOUBLETAP_GESTURE:
+        return lct_nvt_tp_gesture_callback(!!value);
+    default:
+        return -EOPNOTSUPP;
+    }
+}
+
+static int nvt_get_mode_value(void *private, enum touch_mode mode)
+{
+    struct nvt_ts_data *ts = private;
+
+    switch (mode) {
+    case TOUCH_MODE_DOUBLETAP_GESTURE:
+        return ts->is_gesture_mode;
+    default:
+        return -EOPNOTSUPP;
+    }
 }
 #endif
 
