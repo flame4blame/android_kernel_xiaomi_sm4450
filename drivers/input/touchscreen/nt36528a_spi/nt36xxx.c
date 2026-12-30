@@ -2713,6 +2713,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
     /* Only one client is allowed, so leave it free if the probe fails */
     ts->xiaomi_touch.set_mode_value = nvt_set_mode_value;
     ts->xiaomi_touch.get_mode_value = nvt_get_mode_value;
+    ts->xiaomi_touch.set_gestures_while_resumed = true;
     ts->xiaomi_touch.private = ts;
     if (register_xiaomi_touch_client(TOUCH_ID_PRIMARY, &ts->xiaomi_touch))
         NVT_ERR("register xiaomi touch client failed\n");

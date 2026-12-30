@@ -30,6 +30,13 @@ struct xiaomi_touch_interface {
 	int (*get_mode_value)(void *private, enum touch_mode mode);
 
 	/*
+	 * Set gesture modes while the display is on, instead of after it is
+	 * turned off. For panels that have to know about enabled gestures
+	 * before they suspend.
+	 */
+	bool set_gestures_while_resumed;
+
+	/*
 	 * Private data from the touchscreen driver.
 	 * This typically contains the core data necessary for the callbacks.
 	 */

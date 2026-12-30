@@ -186,9 +186,16 @@ static void oneshot_sensor_update_driver(enum touch_id touch_id, bool enabled,
 	}
 }
 
+static bool oneshot_sensor_set_while_resumed(void)
+{
+	struct xiaomi_touch_interface *interface = interfaces[active_touch_id];
+
+	return interface && interface->set_gestures_while_resumed;
+}
+
 static void oneshot_sensor_enable_handler(struct work_struct *work)
 {
-	if (atomic_read(&suspended))
+	if (atomic_read(&suspended) || oneshot_sensor_set_while_resumed())
 		oneshot_sensor_update_driver(active_touch_id, true,
 					     oneshot_sensor_enabled_requested);
 }
@@ -519,6 +526,11 @@ touch_panel_event_callback(enum panel_event_notifier_tag tag,
 		if (notification->notif_data.early_trigger) {
 			atomic_set(&suspended, 0);
 			cancel_delayed_work_sync(&oneshot_sensor_enable_work);
+			/* Don't leave a canceled change for the next suspend */
+			if (oneshot_sensor_set_while_resumed())
+				queue_delayed_work(oneshot_sensor_enable_wq,
+						   &oneshot_sensor_enable_work,
+						   msecs_to_jiffies(300));
 			/*
 			 * Resuming invalidates all pending events to avoid
 			 * phantom wakes after suspending again.

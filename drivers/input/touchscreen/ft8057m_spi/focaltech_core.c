@@ -2796,6 +2796,7 @@ int fts_ts_probe_entry(struct fts_ts_data *ts_data)
     /* Only one client is allowed, so leave it free if the probe fails */
     ts_data->xiaomi_touch.set_mode_value = fts_set_mode_value;
     ts_data->xiaomi_touch.get_mode_value = fts_get_mode_value;
+    ts_data->xiaomi_touch.set_gestures_while_resumed = true;
     ts_data->xiaomi_touch.private = ts_data;
     if (register_xiaomi_touch_client(TOUCH_ID_PRIMARY, &ts_data->xiaomi_touch))
         FTS_ERROR("register xiaomi touch client fail");
