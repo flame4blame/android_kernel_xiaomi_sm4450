@@ -269,6 +269,7 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
     case GESTURE_DOUBLECLICK:
         FTS_INFO("fts_gesture_report\n");
         gesture = KEY_GESTURE_U;
+        notify_oneshot_sensor(ONESHOT_SENSOR_DOUBLE_TAP, 1);
         break;
     case GESTURE_O:
         gesture = KEY_GESTURE_O;

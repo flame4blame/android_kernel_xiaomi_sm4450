@@ -78,6 +78,7 @@
 #endif
 #include "../lct_tp/lct_tp_selftest.h"
 #include "../lct_tp/lct_tp_grip_area.h"
+#include "../xiaomi/xiaomi_touch.h"
 
 #if LCT_TP_GESTURE_EN
 #include "../lct_tp/lct_tp_gesture.h"
@@ -292,7 +293,10 @@ struct fts_ts_data {
 
     bool fwdbg_support;
     bool gesture_support;   /* gesture enable or disable, default: disable */
+    bool gesture_delayed;   /* gesture change to apply on resume */
+    bool gesture_delayed_value;
     u8 gesture_bmode;       /*gesture buffer mode*/
+    struct xiaomi_touch_interface xiaomi_touch;
 
     int fod_fp_down;
     int edgepalm_value;

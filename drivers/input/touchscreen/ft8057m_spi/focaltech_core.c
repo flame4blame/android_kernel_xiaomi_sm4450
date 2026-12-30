@@ -216,8 +216,11 @@ int lct_fts_tp_gesture_callback(bool flag)
     FTS_INFO("lct_fts_tp_gesture_callback\n");
     if (ts_data->suspended) {
         FTS_INFO("The gesture mode will be %s the next time you wakes up.", flag ? "enabled" : "disabled");
+        ts_data->gesture_delayed_value = flag;
+        ts_data->gesture_delayed = true;
         return -EPERM;
     }
+    ts_data->gesture_delayed = false;
     set_lct_tp_gesture_status(flag);
     if (flag) {
         FTS_INFO("lct_fts_tp_gesture_callback enable\n");
@@ -227,6 +230,28 @@ int lct_fts_tp_gesture_callback(bool flag)
         ts_data->gesture_support = DISABLE;
     }
     return 0;
+}
+
+static int fts_set_mode_value(void *private, enum touch_mode mode, int value)
+{
+    switch (mode) {
+    case TOUCH_MODE_DOUBLETAP_GESTURE:
+        return lct_fts_tp_gesture_callback(!!value);
+    default:
+        return -EOPNOTSUPP;
+    }
+}
+
+static int fts_get_mode_value(void *private, enum touch_mode mode)
+{
+    struct fts_ts_data *ts_data = private;
+
+    switch (mode) {
+    case TOUCH_MODE_DOUBLETAP_GESTURE:
+        return ts_data->gesture_support;
+    default:
+        return -EOPNOTSUPP;
+    }
 }
 #endif
 
@@ -2219,6 +2244,10 @@ static void fts_resume_work(struct work_struct *work)
 {
     struct fts_ts_data *ts_data = container_of(work, struct fts_ts_data, resume_work);
     fts_ts_resume(ts_data->dev);
+#if LCT_TP_GESTURE_EN
+    if (!ts_data->suspended && ts_data->gesture_delayed)
+        lct_fts_tp_gesture_callback(ts_data->gesture_delayed_value);
+#endif
 }
 
 #if IS_ENABLED(CONFIG_DRM)
@@ -2762,6 +2791,15 @@ int fts_ts_probe_entry(struct fts_ts_data *ts_data)
             FTS_ERROR("init notifier callback fail");
         }
     */
+
+#if LCT_TP_GESTURE_EN
+    /* Only one client is allowed, so leave it free if the probe fails */
+    ts_data->xiaomi_touch.set_mode_value = fts_set_mode_value;
+    ts_data->xiaomi_touch.get_mode_value = fts_get_mode_value;
+    ts_data->xiaomi_touch.private = ts_data;
+    if (register_xiaomi_touch_client(TOUCH_ID_PRIMARY, &ts_data->xiaomi_touch))
+        FTS_ERROR("register xiaomi touch client fail");
+#endif
     FTS_FUNC_EXIT();
     return 0;
 
@@ -2836,6 +2874,9 @@ void lct_usb_remove_exit(struct fts_ts_data *ts_data)
 int fts_ts_remove_entry(struct fts_ts_data *ts_data)
 {
     FTS_FUNC_ENTER();
+#if LCT_TP_GESTURE_EN
+    unregister_xiaomi_touch_client(TOUCH_ID_PRIMARY);
+#endif
     cancel_work_sync(&ts_data->resume_work);
     free_irq(ts_data->irq, ts_data);
     fts_fwupg_exit(ts_data);
