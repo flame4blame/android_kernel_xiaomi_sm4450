@@ -1328,7 +1328,7 @@ static int usb_psy_get_prop(struct power_supply *psy,
 	if (bcdev->input_suspend && pval->intval) 
 	{
   		pval->intval = 0;
-  		pr_info("force usb offline due to input suspend enable\n");
+  		pr_debug("force usb offline due to input suspend enable\n");
   	}
 
 	return 0;
@@ -1560,7 +1560,7 @@ static int battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 		fcc_ua = bcdev->psy_list[PSY_TYPE_BATTERY].prop[BATT_CHG_CTRL_LIM_MAX]
 				- (bcdev->thermal_fcc_step * val);
 
-	pr_err("thermal level set :%d\n", val);
+	pr_debug("thermal level set :%d\n", val);
 
 	prev_fcc_ua = bcdev->thermal_fcc_ua;
 	bcdev->thermal_fcc_ua = fcc_ua;
@@ -1720,7 +1720,7 @@ static int battery_psy_get_prop(struct power_supply *psy,
 		}else{
 			pval->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
 		}
-		pr_err("vbat_uv(%d), ui_soc(%d), raw_soc(%d), soc_reduce(%d), capacity_level(%d) \n",
+		pr_debug("vbat_uv(%d), ui_soc(%d), raw_soc(%d), soc_reduce(%d), capacity_level(%d) \n",
 				   vbat_uv, ui_soc, raw_soc, soc_reduce, pval->intval);
 		break;
 	default:
@@ -3265,7 +3265,7 @@ static void generate_xm_charge_uvent(struct work_struct *work)
 {
 	struct battery_chg_dev *bcdev = container_of(work, struct battery_chg_dev, xm_prop_change_work.work);
 
-	pr_err("%s+++", __func__);
+	pr_debug("%s+++", __func__);
 
 	kobject_uevent_env(&bcdev->dev->kobj, KOBJ_CHANGE, NULL);
 
@@ -3535,7 +3535,7 @@ static int add_xiaomi_uevent(const struct device *dev, struct kobj_uevent_env *e
 
 	quick_charge_type_show( &(bcdev->battery_class), NULL, prop_buf);
 	if (bcdev->input_suspend) {
-		dev_err(bcdev->dev,"force quick charge type to 0 due to input suspend enable");
+		dev_dbg(bcdev->dev,"force quick charge type to 0 due to input suspend enable");
 		prop_buf[0] = '0';
 	}
 	snprintf(uevent_string, MAX_UEVENT_LENGTH, "POWER_SUPPLY_QUICK_CHARGE_TYPE=%s", prop_buf);
@@ -3543,9 +3543,9 @@ static int add_xiaomi_uevent(const struct device *dev, struct kobj_uevent_env *e
 
 	/*add our prop end*/
 
-	dev_err(bcdev->dev,"currnet uevent info :");
+	dev_dbg(bcdev->dev,"currnet uevent info :");
 	for(i = 0; i < env->envp_idx; ++i){
-	      dev_err(bcdev->dev," %s ", env->envp[i]);
+	      dev_dbg(bcdev->dev," %s ", env->envp[i]);
 	}
 
 	free_page((unsigned long)prop_buf);
