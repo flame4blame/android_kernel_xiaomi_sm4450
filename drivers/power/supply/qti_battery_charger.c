@@ -347,6 +347,8 @@ struct battery_chg_dev {
 	int				fake_cycle;
 	int				fake_temp;
 	char				wls_debug_data[CHG_DEBUG_DATA_LEN];
+	/* report the screen state to the battery firmware */
+	bool				cid_enable;
 };
 
 static const int battery_prop_map[BATT_PROP_MAX] = {
@@ -3126,6 +3128,32 @@ static ssize_t screen_cctog_show(const struct class *c,
 }
 static CLASS_ATTR_RW(screen_cctog);
 
+static ssize_t cid_enable_store(const struct class *c,
+				const struct class_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+	int val;
+
+	if (kstrtoint(buf, 0, &val))
+		return -EINVAL;
+
+	bcdev->cid_enable = !!val;
+
+	return count;
+}
+
+static ssize_t cid_enable_show(const struct class *c,
+			       const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev =
+		container_of(c, struct battery_chg_dev, battery_class);
+
+	return scnprintf(buf, PAGE_SIZE, "%u\n", bcdev->cid_enable);
+}
+static CLASS_ATTR_RW(cid_enable);
+
 static ssize_t blank_status_store(const struct class *c,
 				  const struct class_attribute *attr,
 				  const char *buf, size_t count)
@@ -3139,6 +3167,9 @@ static ssize_t blank_status_store(const struct class *c,
 		return -EINVAL;
 
 	pr_err("set blank state %d\n", val);
+
+	if (!bcdev->cid_enable)
+		return count;
 
 	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
 			       XM_PROP_BLANK_STATUS, val);
@@ -3205,6 +3236,7 @@ static struct attribute *battery_class_attrs[] = {
 	&class_attr_smart_batt.attr,
 	&class_attr_smart_chg.attr,
   	&class_attr_battery_type.attr,
+	&class_attr_cid_enable.attr,
 	&class_attr_blank_status.attr,
 	&class_attr_screen_cctog.attr,
 	NULL,
@@ -3387,6 +3419,9 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 		break;
 	}
 #endif
+
+	if (!bcdev->cid_enable)
+		return;
 
 	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
 			       XM_PROP_BLANK_STATUS,
@@ -3587,6 +3622,7 @@ static int battery_chg_probe(struct platform_device *pdev)
 	bcdev->dev = dev;
 	bcdev->fake_cycle = -EINVAL;
 	bcdev->fake_temp = -EINVAL;
+	bcdev->cid_enable = true;
 
 	rc = battery_chg_register_panel_notifier(bcdev);
 	if (rc < 0)
