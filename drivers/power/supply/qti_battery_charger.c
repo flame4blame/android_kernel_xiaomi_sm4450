@@ -590,6 +590,7 @@ static int get_property_id(struct psy_state *pst,
 	return -ENOENT;
 }
 
+#if 0
 static void battery_chg_notify_disable(struct battery_chg_dev *bcdev)
 {
 	struct battery_charger_set_notify_msg req_msg = { { 0 } };
@@ -608,6 +609,7 @@ static void battery_chg_notify_disable(struct battery_chg_dev *bcdev)
 			bcdev->notify_en = false;
 	}
 }
+#endif
 
 static void battery_chg_notify_enable(struct battery_chg_dev *bcdev)
 {
@@ -3286,6 +3288,7 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 	}
 
 	pr_debug("panel event received, type: %d\n", notification->notif_type);
+#if 0
 	switch (notification->notif_type) {
 	case DRM_PANEL_EVENT_BLANK:
 		battery_chg_notify_disable(bcdev);
@@ -3297,6 +3300,7 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 		pr_debug("Ignore panel event: %d\n", notification->notif_type);
 		break;
 	}
+#endif
 }
 
 static int battery_chg_register_panel_notifier(struct battery_chg_dev *bcdev)
